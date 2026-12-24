@@ -27,25 +27,32 @@ pub fn purge_delay() -> c_long {
     unsafe { libmimalloc_sys::mi_option_get(PURGE_DELAY) }
 }
 
-#[cfg(feature = "purge-freed-memory-immediately")]
+/// The purge delay the enabled feature makes the default, in milliseconds.
+///
+/// - Zero suits a server: mimalloc purges freed memory only while a thread is
+///   allocating, so with a delay, memory freed by the last requests of a burst
+///   stays resident for as long as the server is idle.
+/// - A short delay suits a command that allocates until it exits. It keeps
+///   most of the memory saving without a system call for every freed block.
+#[cfg(any(feature = "purge-freed-memory-immediately", feature = "purge-freed-memory-soon"))]
+const DEFAULT_PURGE_DELAY: c_long =
+    if cfg!(feature = "purge-freed-memory-immediately") { 0 } else { 10 };
+
+#[cfg(any(feature = "purge-freed-memory-immediately", feature = "purge-freed-memory-soon"))]
 ctor::declarative::ctor! {
-    /// Purge freed memory without a delay, unless `MIMALLOC_PURGE_DELAY` says
-    /// otherwise.
-    ///
-    /// mimalloc purges freed memory only while a thread is allocating, and by
-    /// default only after a delay, so memory freed by the last requests of a
-    /// burst stays resident for as long as a server is idle.
+    /// Purge freed memory after [`DEFAULT_PURGE_DELAY`], unless
+    /// `MIMALLOC_PURGE_DELAY` says otherwise.
     ///
     /// The option write is unsynchronized, so it runs as a constructor: before
     /// `main`, no other thread exists to read the option.
     // SAFETY: the constructor runs before `main` and touches nothing of
     // `std` that needs initializing. Its one foreign call is argued below.
     #[ctor(unsafe)]
-    fn purge_freed_memory_immediately() {
+    fn set_default_purge_delay() {
         // SAFETY: `libmimalloc-sys` links the library that defines this
         // function, and the index is a valid option in mimalloc v2 and
         // v3. The write is unsynchronized, and before `main` no other
         // thread exists to read the option.
-        unsafe { libmimalloc_sys::mi_option_set_default(PURGE_DELAY, 0) };
+        unsafe { libmimalloc_sys::mi_option_set_default(PURGE_DELAY, DEFAULT_PURGE_DELAY) };
     }
 }

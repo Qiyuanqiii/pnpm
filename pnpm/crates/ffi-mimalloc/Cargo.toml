@@ -11,8 +11,10 @@ license.workspace = true
 repository.workspace = true
 
 [features]
-# Sets mimalloc's default purge delay to zero before `main` runs.
+# Each sets mimalloc's default purge delay before `main` runs. In a build that
+# enables both, freed memory is purged immediately.
 purge-freed-memory-immediately = ["dep:ctor"]
+purge-freed-memory-soon = ["dep:ctor"]
 
 [dependencies]
 ctor = { workspace = true, optional = true }
